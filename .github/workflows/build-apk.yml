@@ -1,4 +1,5 @@
 name: Build Clidex Studio APK
+# У репозиторій кладеться лише цей файл і zip з проєктом (без розпаковування).
 on:
   workflow_dispatch:
   push:
@@ -17,24 +18,36 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+      - name: Unpack project zip
+        run: |
+          ZIP=$(ls *.zip 2>/dev/null | head -n1)
+          if [ -z "$ZIP" ]; then echo "У корені репозиторію немає .zip з проєктом"; exit 1; fi
+          mkdir -p app && unzip -q -o "$ZIP" -d app
+          PKG=$(find app -name package.json -not -path '*/node_modules/*' | head -n1)
+          if [ -z "$PKG" ]; then echo "package.json у zip не знайдено"; exit 1; fi
+          echo "APP_DIR=$(dirname "$PKG")" >> "$GITHUB_ENV"
       - name: Install dependencies
+        working-directory: ${{ env.APP_DIR }}
         run: npm install
       - name: Build web assets
+        working-directory: ${{ env.APP_DIR }}
         run: npm run build:web
       - name: Add Android platform
+        working-directory: ${{ env.APP_DIR }}
         run: npx cap add android
       - name: Apply app icons
-        run: |
-          cp -r android-res/. android/app/src/main/res/
+        working-directory: ${{ env.APP_DIR }}
+        run: cp -r android-res/. android/app/src/main/res/
       - name: Sync Capacitor
+        working-directory: ${{ env.APP_DIR }}
         run: npx cap sync android
       - name: Build debug APK
+        working-directory: ${{ env.APP_DIR }}/android
         run: |
-          cd android
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon
-      - name: Rename APK
-        run: cp android/app/build/outputs/apk/debug/app-debug.apk Clidex-Studio.apk
+      - name: Collect APK
+        run: cp "$APP_DIR/android/app/build/outputs/apk/debug/app-debug.apk" Clidex-Studio.apk
       - uses: actions/upload-artifact@v4
         with:
           name: clidex-studio-debug-apk
@@ -46,5 +59,4 @@ jobs:
           name: Clidex Studio APK (останній)
           body: Свіжа debug-збірка. Завантаж Clidex-Studio.apk і встанови на телефон.
           files: Clidex-Studio.apk
-          prerelease: false
           
